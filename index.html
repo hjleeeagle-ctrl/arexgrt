@@ -796,6 +796,29 @@
             const [currHour, currMin] = state.selectedTime.split(':').map(Number);
             const currentMinsTotal = currHour * 60 + currMin;
 
+            // 직전 1편 (과거) 찾기 — 현재 시각 이전으로 최대 24시간 탐색
+            let pastBus = null;
+            for (let i = 0; i < 24; i++) {
+                const checkHour = (currHour - i + 24) % 24;
+                const mins = (scheduleObj[checkHour] || []).slice().sort((a, b) => b - a); // 큰 분부터
+
+                for (const m of mins) {
+                    // 같은 시간대면 현재 분보다 작아야 과거
+                    if (i === 0 && m >= currMin) continue;
+
+                    let diff = currentMinsTotal - (checkHour * 60 + m);
+                    if (diff <= 0) diff += 24 * 60; // 자정을 넘긴 경우
+
+                    pastBus = {
+                        time: `${String(checkHour).padStart(2, '0')}:${String(m).padStart(2, '0')}`,
+                        diff: diff
+                    };
+                    break;
+                }
+                if (pastBus) break;
+            }
+
+            // 다가오는 버스 (최대 4편)
             const upcoming = [];
 
             for (let i = 0; i < 48; i++) {
@@ -815,13 +838,34 @@
                 if (upcoming.length === 4) break;
             }
 
-            if (upcoming.length === 0) {
+            if (!pastBus && upcoming.length === 0) {
                 listContainer.innerHTML = `
                     <div class="text-center py-10 text-slate-400 font-medium">
                         운행 종료 또는 버스 시간표 정보가 없습니다.
                     </div>
                 `;
                 return;
+            }
+
+            // 과거 버스 (회색 처리)
+            if (pastBus) {
+                const div = document.createElement('div');
+                div.className = `bus-item flex items-center justify-between p-4 rounded-xl border bg-slate-50 border-slate-200 opacity-60 transition-all`;
+                div.innerHTML = `
+                    <div class="flex items-center gap-3 sm:gap-4">
+                        <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-lg">
+                            <i class="fa-solid fa-bus"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="bus-rank text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-500">전 버스</span>
+                                <span class="text-xs text-slate-400 font-semibold">${pastBus.diff}분 전 출발</span>
+                            </div>
+                            <span class="bus-time text-xl sm:text-2xl font-black font-mono tracking-tight text-slate-500">${pastBus.time}</span>
+                        </div>
+                    </div>
+                `;
+                listContainer.appendChild(div);
             }
 
             upcoming.forEach((item, index) => {
